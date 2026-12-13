@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D Snakes and Ladders</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --p1: #ef4444;
+      --p2: #3b82f6;
+      --accent: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 16px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      letter-spacing: 0.5px;
+    }
+
+    .game-layout {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    canvas {
+      background: #fffbeb;
+      border-radius: 10px;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.45);
+      max-width: 92vw;
+      max-height: 80vh;
+    }
+
+    .controls {
+      width: 270px;
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    }
+
+    .mode-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    select, button {
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    select {
+      background: #0f172a;
+      color: var(--text);
+      padding: 6px 10px;
+      border: 1px solid #334155;
+    }
+
+    .players {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 2px solid transparent;
+    }
+
+    .player-card.active {
+      border-color: var(--accent);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+    }
+
+    .dot.p1 { background: var(--p1); }
+    .dot.p2 { background: var(--p2); }
+
+    .dice-box {
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+
+    .dice-value {
+      font-size: 2.4rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 4px;
+    }
+
+    .status {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      min-height: 2.4em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #rollBtn {
+      background: var(--accent);
+      color: #052e16;
+      padding: 12px;
+      font-size: 1rem;
+    }
+
+    #resetBtn {
+      background: #334155;
+      color: var(--text);
+      padding: 9px;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>2D Snakes &amp; Ladders</h1>
+
+  <div class="game-layout">
+    <canvas id="board" width="600" height="600"></canvas>
+
+    <div class="controls">
+      <div class="mode-row">
+        <label for="modeSelect">Game Mode</label>
+        <select id="modeSelect">
+          <option value="pvp">2 Players</option>
+          <option value="ai">vs Computer</option>
+        </select>
+      </div>
+
+      <div class="players">
+        <div id="p1Card" class="player-card active">
+          <span class="badge"><span class="dot p1"></span>Player 1</span>
+          <span id="p1Pos">Tile 1</span>
+        </div>
+        <div id="p2Card" class="player-card">
+          <span class="badge"><span id="p2Dot" class="dot p2"></span><span id="p2Label">Player 2</span></span>
+          <span id="p2Pos">Tile 1</span>
+        </div>
+      </div>
+
+      <div class="dice-box">
+        <div id="diceValue" class="dice-value">-</div>
+        <div id="statusText" class="status">Player 1's turn to roll!</div>
+      </div>
+
+      <button id="rollBtn">Roll Dice</button>
+      <button id="resetBtn">Restart Game</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+
+    const rollBtn = document.getElementById("rollBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const modeSelect = document.getElementById("modeSelect");
+    const diceValueEl = document.getElementById("diceValue");
+    const statusTextEl = document.getElementById("statusText");
+    const p1PosEl = document.getElementById("p1Pos");
+    const p2PosEl = document.getElementById("p2Pos");
+    const p2LabelEl = document.getElementById("p2Label");
+    const p1Card = document.getElementById("p1Card");
+    const p2Card = document.getElementById("p2Card");
+
+    const GRID = 10;
+    const TILE = canvas.width / GRID;
+
+    // Ladders: bottom -> top
+    const ladders = {
+      4: 25,
+      13: 46,
+      33: 49,
+      42: 63,
+      50: 69,
+      62: 81,
+      74: 92
+    };
+
+    // Snakes: head -> tail
+    const snakes = {
+      27: 5,
+      40: 3,
+      43: 18,
+      54: 31,
+      66: 45,
+      89: 53,
+      99: 41
+    };
+
+    const palette = ["#fef3c7", "#fde68a", "#e0f2fe", "#dcfce7"];
+
+    let positions = [1, 1];
+    let currentPlayer = 0; // 0 = P1, 1 = P2/AI
+    let isAnimating = false;
+    let gameOver = false;
+
+    // Convert tile number (1..100) to top-left (x, y) in canvas coordinates
+    function tileToTopLeft(tile) {
+      const idx = tile - 1;
+      const rowFromBottom = Math.floor(idx / GRID);
+      const colInRow = idx % GRID;
+      const row = GRID - 1 - rowFromBottom;
+      const col = rowFromBottom % 2 === 0 ? colInRow : GRID - 1 - colInRow;
+      return { x: col * TILE, y: row * TILE };
+    }
+
+    // Center point of a tile (1..100)
+    function tileToCenter(tile) {
+      const { x, y } = tileToTopLeft(tile);
+      return { x: x + TILE / 2, y: y + TILE / 2 };
+    }
+
+    function drawBoard() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let tile = 1; tile <= 100; tile++) {
+        const { x, y } = tileToTopLeft(tile);
+        const colorIdx = (Math.floor((tile - 1) / GRID) + (tile - 1)) % palette.length;
+
+        ctx.fillStyle = palette[colorIdx];
+        ctx.fillRect(x, y, TILE, TILE);
+
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, TILE, TILE);
+
+        ctx.fillStyle = "#334155";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(tile), x + 5, y + 4);
+      }
+
+      drawLadders();
+      drawSnakes();
+      drawTokens();
+    }
+
+    function drawLadders() {
+      for (const [startStr, end] of Object.entries(ladders)) {
+        const start = Number(startStr);
+        const a = tileToCenter(start);
+        const b = tileToCenter(end);
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        const nx = (-dy / len) * 11;
+        const ny = (dx / len) * 11;
+
+        ctx.save();
+        ctx.strokeStyle = "#92400e";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+
+        // Left & right rails
+        ctx.beginPath();
+        ctx.moveTo(a.x + nx, a.y + ny);
+        ctx.lineTo(b.x + nx, b.y + ny);
+        ctx.moveTo(a.x - nx, a.y - ny);
+        ctx.lineTo(b.x - nx, b.y - ny);
+        ctx.stroke();
+
+        // Rungs
+        const steps = Math.max(3, Math.floor(len / 24));
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 3;
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const cx = a.x + dx * t;
+          const cy = a.y + dy * t;
+          ctx.beginPath();
+          ctx.moveTo(cx + nx, cy + ny);
+          ctx.lineTo(cx - nx, cy - ny);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawSnakes() {
+      for (const [headStr, tail] of Object.entries(snakes)) {
+        const head = Number(headStr);
+        const start = tileToCenter(head);
+        const end = tileToCenter(tail);
+
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const len = Math.hypot(dx, dy);
+        const nx = -dy / len;
+        const ny = dx / len;
+        const waveAmp = 16;
+
+        ctx.save();
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        const cp1x = start.x + dx * 0.33 + nx * waveAmp;
+        const cp1y = start.y + dy * 0.33 + ny * waveAmp;
+        const cp2x = start.x + dx * 0.66 - nx * waveAmp;
+        const cp2y = start.y + dy * 0.66 - ny * waveAmp;
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, end.x, end.y);
+        ctx.stroke();
+
+        // Lighter inner stripe
+        ctx.strokeStyle = "#4ade80";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Snake head
+        ctx.fillStyle = "#166534";
+        ctx.beginPath();
+        ctx.arc(start.x, start.y, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(start.x - 3, start.y - 3, 2, 0, Math.PI * 2);
+        ctx.arc(start.x + 3, start.y - 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawTokens() {
+      const p1 = tileToCenter(positions[0]);
+      const p2 = tileToCenter(positions[1]);
+      const sameTile = positions[0] === positions[1];
+
+      // Player 1 token
+      ctx.save();
+      ctx.fillStyle = "#ef4444";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p1.x - (sameTile ? 8 : 0), p1.y - (sameTile ? 4 : 0), 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Player 2 / AI token
+      ctx.fillStyle = "#3b82f6";
+      ctx.beginPath();
+      ctx.arc(p2.x + (sameTile ? 8 : 0), p2.y + (sameTile ? 4 : 0), 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function getPlayerName(idx) {
+      if (idx === 0) return "Player 1";
+      return modeSelect.value === "ai" ? "Computer" : "Player 2";
+    }
+
+    function updateUI() {
+      p1PosEl.textContent = `Tile ${positions[0]}`;
+      p2PosEl.textContent = `Tile ${positions[1]}`;
+      p2LabelEl.textContent = getPlayerName(1);
+
+      p1Card.classList.toggle("active", currentPlayer === 0 && !gameOver);
+      p2Card.classList.toggle("active", currentPlayer === 1 && !gameOver);
+
+      const isAiTurn = modeSelect.value === "ai" && currentPlayer === 1;
+      rollBtn.disabled = isAnimating || gameOver || isAiTurn;
+    }
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    async function animateDiceRoll() {
+      for (let i = 0; i < 8; i++) {
+        diceValueEl.textContent = String(Math.floor(Math.random() * 6) + 1);
+        await sleep(55);
+      }
+      const finalRoll = Math.floor(Math.random() * 6) + 1;
+      diceValueEl.textContent = String(finalRoll);
+      return finalRoll;
+    }
+
+    async function takeTurn() {
+      if (isAnimating || gameOver) return;
+      isAnimating = true;
+      updateUI();
+
+      const player = currentPlayer;
+      const name = getPlayerName(player);
+      statusTextEl.textContent = `${name} is rolling...`;
+
+      const roll = await animateDiceRoll();
+      const startTile = positions[player];
+
+      if (startTile + roll > 100) {
+        statusTextEl.textContent = `Rolled ${roll} — needs exact roll to reach 100!`;
+        await sleep(900);
+      } else {
+        statusTextEl.textContent = `${name} rolled ${roll}!`;
+        for (let step = 1; step <= roll; step++) {
+          positions[player] = startTile + step;
+          drawBoard();
+          updateUI();
+          await sleep(160);
+        }
+
+        const landed = positions[player];
+        if (ladders[landed]) {
+          await sleep(220);
+          const top = ladders[landed];
+          positions[player] = top;
+          statusTextEl.textContent = `Ladder! ${name} climbs from ${landed} to ${top}!`;
+          drawBoard();
+          updateUI();
+          await sleep(750);
+        } else if (snakes[landed]) {
+          await sleep(220);
+          const tail = snakes[landed];
+          positions[player] = tail;
+          statusTextEl.textContent = `Snake! ${name} slides from ${landed} to ${tail}!`;
+          drawBoard();
+          updateUI();
+          await sleep(750);
+        }
+      }
+
+      if (positions[player] === 100) {
+        gameOver = true;
+        isAnimating = false;
+        statusTextEl.textContent = `${name} wins the game!`;
+        updateUI();
+        return;
+      }
+
+      currentPlayer = 1 - currentPlayer;
+      isAnimating = false;
+      statusTextEl.textContent = `${getPlayerName(currentPlayer)}'s turn`;
+      updateUI();
+
+      if (modeSelect.value === "ai" && currentPlayer === 1 && !gameOver) {
+        await sleep(600);
+        takeTurn();
+      }
+    }
+
+    function resetGame() {
+      positions = [1, 1];
+      currentPlayer = 0;
+      isAnimating = false;
+      gameOver = false;
+      diceValueEl.textContent = "-";
+      statusTextEl.textContent = "Player 1's turn to roll!";
+      drawBoard();
+      updateUI();
+    }
+
+    rollBtn.addEventListener("click", takeTurn);
+    resetBtn.addEventListener("click", resetGame);
+    modeSelect.addEventListener("change", resetGame);
+
+    drawBoard();
+    updateUI();
+  </script>
+</body>
+</html>
